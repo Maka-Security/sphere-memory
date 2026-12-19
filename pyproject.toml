@@ -1,0 +1,10 @@
+[project]
+name = "sphere-memory"
+version = "0.1.0"
+description = "Standalone research prototype for r=0 expanding spherical memory backed by a SHA-256 hash chain."
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
