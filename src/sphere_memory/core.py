@@ -27,7 +27,7 @@ PHI_MAX_URAD = round(math.pi * URAD_SCALE)  # 3_141_593
 GENESIS_PREV_HASH = "0" * 64
 
 RadiusMode = Literal["linear", "log"]
-MetricMode = Literal["angular", "euclidean"]
+MetricMode = Literal["angular", "euclidean", "hyperbolic"]
 
 
 def rad_to_urad(rad: float) -> int:
@@ -69,6 +69,32 @@ def angular_distance_rad(theta1_urad: int, phi1_urad: int, theta2_urad: int, phi
     )
     dot = max(-1.0, min(1.0, dot))
     return math.acos(dot)
+
+
+def _geodesic_angles(theta_urad: int, phi_urad: int, dtheta_urad: int, dphi_urad: int) -> tuple[int, int]:
+    """Rotate a direction by a true angular step instead of adding raw angles."""
+    t = urad_to_rad(theta_urad)
+    p = urad_to_rad(phi_urad)
+    dt = dtheta_urad / URAD_SCALE
+    dp = dphi_urad / URAD_SCALE
+    step = math.hypot(dt, dp)
+    if step < 1e-12:
+        return _clamp_angles(theta_urad, phi_urad)
+    ux, uy, uz = _unit_vec(theta_urad, phi_urad)
+    ex, ey, ez = -math.sin(t), 0.0, math.cos(t)
+    nx = math.cos(p) * math.cos(t)
+    ny = -math.sin(p)
+    nz = math.cos(p) * math.sin(t)
+    tx, ty, tz = dt * ex + dp * nx, dt * ey + dp * ny, dt * ez + dp * nz
+    norm = math.sqrt(tx * tx + ty * ty + tz * tz) or 1.0
+    tx, ty, tz = tx / norm, ty / norm, tz / norm
+    c, s = math.cos(step), math.sin(step)
+    rx, ry, rz = ux * c + tx * s, uy * c + ty * s, uz * c + tz * s
+    phi = math.acos(max(-1.0, min(1.0, ry)))
+    theta = math.atan2(rz, rx)
+    if theta < 0.0:
+        theta += 2.0 * math.pi
+    return _clamp_angles(rad_to_urad(theta), rad_to_urad(phi))
 
 
 def _clamp_angles(theta_urad: int, phi_urad: int) -> tuple[int, int]:
@@ -366,6 +392,7 @@ class SphereMemory:
         dtheta_urad: int,
         dphi_urad: int,
         kind: str = "sub",
+        geodesic: bool = False,
     ) -> Node | None:
         """Fracture a parent node only if ``cue`` is new and caps allow it.
 
@@ -382,7 +409,10 @@ class SphereMemory:
         chash = payload_digest(cue)
         if chash in self._parent_cues.get(parent_id, set()):
             return None
-        theta, phi = _clamp_angles(parent.theta_urad + dtheta_urad, parent.phi_urad + dphi_urad)
+        if geodesic:
+            theta, phi = _geodesic_angles(parent.theta_urad, parent.phi_urad, dtheta_urad, dphi_urad)
+        else:
+            theta, phi = _clamp_angles(parent.theta_urad + dtheta_urad, parent.phi_urad + dphi_urad)
         nid = self._next_id("S")
         self._append("SPLIT", {
             "id": nid,
@@ -393,6 +423,7 @@ class SphereMemory:
             "kind": kind,
             "payload_hash": chash,
             "counter": self._counter,
+            "geodesic": bool(geodesic),
         }, advance_tick=1)
         return self.nodes[nid]
 
@@ -434,6 +465,29 @@ class SphereMemory:
             r * math.sin(p) * math.sin(t),
         )
 
+    def hyperbolic_distance_from_cue(
+        self,
+        node_id: str,
+        *,
+        cue_theta_urad: int = 0,
+        cue_phi_urad: int = 0,
+        cue_radius: float = 0.0,
+    ) -> float:
+        """Hyperbolic law of cosines from a cue shell to a stored node.
+
+        A cue at ``r = 0`` collapses to the node's own radius. Use a small
+        ``cue_radius`` when angle should still matter.
+        """
+        node = self.nodes[node_id]
+        r = self.radius(node_id)
+        if cue_radius <= 0.0:
+            return r
+        ct, cp = _clamp_angles(cue_theta_urad, cue_phi_urad)
+        cux, cuy, cuz = _unit_vec(ct, cp)
+        dot = max(-1.0, min(1.0, cux * node.ux + cuy * node.uy + cuz * node.uz))
+        cosh_d = math.cosh(cue_radius) * math.cosh(r) - math.sinh(cue_radius) * math.sinh(r) * dot
+        return math.acosh(max(1.0, cosh_d))
+
     def euclidean_distance(self, a_id: str, b_id: str) -> float:
         ax, ay, az = self.cartesian(a_id)
         bx, by, bz = self.cartesian(b_id)
@@ -450,6 +504,7 @@ class SphereMemory:
         decay: float = 0.6,
         sigma: float = 0.04,
         spread_threshold: float = 0.05,
+        cue_radius: float = 0.2,
     ) -> list[tuple[str, float]]:
         """Score nodes by proximity to cue (at r=0) + 1-hop spreading activation.
 
@@ -459,7 +514,21 @@ class SphereMemory:
         """
         activation: dict[str, float] = {}
         ct, cp = _clamp_angles(cue_theta_urad, cue_phi_urad)
-        if metric == "angular":
+        if metric == "hyperbolic":
+            for nid, node in self.nodes.items():
+                if nid == "G0":
+                    continue
+                r = self.radius(nid)
+                if working_radius is not None and r > working_radius:
+                    continue
+                dist = self.hyperbolic_distance_from_cue(
+                    nid,
+                    cue_theta_urad=ct,
+                    cue_phi_urad=cp,
+                    cue_radius=cue_radius,
+                )
+                activation[nid] = 1.0 / (1.0 + dist)
+        elif metric == "angular":
             cux, cuy, cuz = _unit_vec(ct, cp)
             inv_sigma = 1.0 / max(1e-6, sigma)
             min_dot = math.cos(min(math.pi, 10.0 * sigma))

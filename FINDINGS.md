@@ -17,6 +17,9 @@ Master record of tests, benchmarks, and experimental findings for Pillar 1 (*Geo
 | `005` | 2026-12-18 | Tamper + SQLite | `PYTHONPATH=src python3 experiments/005_tamper_and_sqlite.py` | **`6/6` tamper caught**; SQLite 16x faster & `10/10` direct, sphere `10/10` vs `0/10` multi-hop | [002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) |
 | `006` | 2026-12-18 | Run 2 (tuned kernel + fair KV) | Re-run `002`–`005` with `exp(-ang/0.04)`, unit vecs, `cache_prompt=false` | **`100.0%` acc**, `219.3 tok/ok` (`11.4x` vs raw), `311.5 ms` (`2.14x` faster), `4.82 ms` @ 2k nodes, `30/30` hit@5 | [003-tuned-kernel-and-fair-kv.md](docs/findings/003-tuned-kernel-and-fair-kv.md) |
 | `007` | 2026-12-18 | Last gate: noisy/paraphrased text | `PYTHONPATH=src python3 experiments/006_noisy_text_encoder.py` | Pure 2-angle fails (`80–100%` FP); **`hybrid_tok_sphere` wins (`100%` mild & mh_m, `45.7/46.7%` para, `0%` FP, `0.013 ms`)** | [004-noisy-text-last-gate.md](docs/findings/004-noisy-text-last-gate.md) |
+| `008` | 2026-12-19 | Visual simulation battery | `PYTHONPATH=src python3 -m sphere_memory.sim_lab` | **10/10 scenarios completed**; log `max_r=1.447` vs linear `2.750`; reinforce/weaken/compact/recall/MITRE/hyperbolic/geodesic all chain-ok | [006-visual-simulation-battery.md](docs/findings/006-visual-simulation-battery.md) |
+| `009` | 2026-12-19 | MITRE paraphrase encoder gate | `PYTHONPATH=src python3 experiments/007_mitre_paraphrase_encoder.py` | **`EXPERIMENT_007 FAIL`** — `8_mitre_plus_hybrid` `42.9%`/`46.7%` para (G1/G2); `mapped_para=10/50`; G3/G5 pass | [005-mitre-paraphrase-encoder.md](docs/findings/005-mitre-paraphrase-encoder.md) |
+| `T010` | 2026-12-19 | Regression sweep | `pytest` + visual battery + Exp 007 | **19 passed**; visual **10/10** unchanged; Exp 007 **FAIL** reproduced | [006-visual-simulation-battery.md](docs/findings/006-visual-simulation-battery.md) |
 
 ---
 

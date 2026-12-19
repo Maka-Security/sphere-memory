@@ -2,6 +2,8 @@
 
 This repository is an **isolated, stdlib-only research sandbox** for geometric, chain-backed cognitive memory.
 
+**Public mirror:** [Maka-Security/sphere-memory](https://github.com/Maka-Security/sphere-memory) — release line on branch `public` (see `docs/PUBLIC_BRANCH.md`).
+
 ## Hard rules
 
 1. **Zero external runtime dependencies:** keep `src/sphere_memory/` strictly Python 3.11+ standard library.

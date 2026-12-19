@@ -111,6 +111,43 @@ def test_compact_evicts_cold_leaves_and_rehydrates_from_log(tmp_path: Path) -> N
     assert len(restored.nodes) == 4
 
 
+def test_hyperbolic_origin_cue_collapses_to_radius() -> None:
+    mem = SphereMemory(radius_mode="log", radial_step=1.0)
+    near = mem.spawn(theta_urad=rad_to_urad(0.2), phi_urad=rad_to_urad(1.2), payload="near")
+    far = mem.spawn(theta_urad=rad_to_urad(2.4), phi_urad=rad_to_urad(1.2), payload="far")
+    mem.tick(8)
+    d_near = mem.hyperbolic_distance_from_cue(near.id, cue_radius=0.0)
+    d_far = mem.hyperbolic_distance_from_cue(far.id, cue_radius=0.0)
+    assert math.isclose(d_near, mem.radius(near.id), abs_tol=1e-9)
+    assert math.isclose(d_far, mem.radius(far.id), abs_tol=1e-9)
+
+
+def test_hyperbolic_offset_cue_uses_angle() -> None:
+    mem = SphereMemory(radius_mode="log", radial_step=1.0)
+    aligned = mem.spawn(theta_urad=rad_to_urad(1.0), phi_urad=rad_to_urad(1.2), payload="aligned")
+    offset = mem.spawn(theta_urad=rad_to_urad(2.2), phi_urad=rad_to_urad(1.2), payload="offset")
+    mem.tick(40)
+    d_aligned = mem.hyperbolic_distance_from_cue(
+        aligned.id, cue_theta_urad=aligned.theta_urad, cue_phi_urad=aligned.phi_urad, cue_radius=0.2,
+    )
+    d_offset = mem.hyperbolic_distance_from_cue(
+        offset.id, cue_theta_urad=aligned.theta_urad, cue_phi_urad=aligned.phi_urad, cue_radius=0.2,
+    )
+    assert d_aligned < d_offset
+    top = mem.recall(aligned.theta_urad, aligned.phi_urad, metric="hyperbolic", top_k=1, cue_radius=0.2)
+    assert top[0][0] == aligned.id
+
+
+def test_geodesic_split_keeps_requested_step() -> None:
+    mem = SphereMemory(max_depth=2)
+    parent = mem.spawn(theta_urad=rad_to_urad(1.0), phi_urad=rad_to_urad(1.2), payload="parent")
+    child = mem.split(parent.id, cue="child", dtheta_urad=rad_to_urad(0.4), dphi_urad=0, geodesic=True)
+    assert child is not None
+    from sphere_memory import angular_distance_rad
+    ang = angular_distance_rad(parent.theta_urad, parent.phi_urad, child.theta_urad, child.phi_urad)
+    assert math.isclose(ang, 0.4, abs_tol=0.02)
+
+
 def test_sharp_kernel_exact_cue_beats_reinforced_neighbor() -> None:
     mem = SphereMemory(radius_mode="log", radial_step=0.25)
     hub = mem.spawn(theta_urad=rad_to_urad(1.0), phi_urad=rad_to_urad(1.5), payload="old-hub")
