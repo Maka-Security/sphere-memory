@@ -1,6 +1,6 @@
 # System Design — `sphere-memory`
 
-Structured using the 5-part System Design framework (Requirements, High-Level Design, Deep Dive, Scale & Reliability, Trade-off Analysis), grounded in measured results from Experiments `001`–`005` (2026-12-18).
+Structured using the 5-part System Design framework (Requirements, High-Level Design, Deep Dive, Scale & Reliability, Trade-off Analysis), grounded in measured results from Experiments `001`–`006` (including Run 2 after kernel/unit-vector tuning, 2026-12-18).
 
 ---
 
@@ -15,10 +15,10 @@ Structured using the 5-part System Design framework (Requirements, High-Level De
 - Support outer-rim compaction (`compact()`) to drop cold, unreinforced leaf sub-particles from live RAM while preserving full re-hydration from the log.
 
 ### Non-functional requirements (measured gates)
-- **Recall latency:** `< 25 ms` at `max_nodes=2000` (measured: `21.21 ms` in Experiment 003).
+- **Recall latency:** `< 25 ms` at `max_nodes=2000` (measured: `4.82 ms` in Experiment 003 Run 2, down from `21.21 ms` in Run 1).
 - **Tamper detection:** `100%` detection of coordinate flips, payload hash changes, tick edits, delta edits, deletions, and line swaps (measured: `6/6` in Experiment 005).
-- **LLM efficiency:** reduce `prompt_tokens_per_correct_answer` vs. raw recency dump without spiking abstention false positives (measured: `250.2` vs `2242.1 tok/ok`, `0.0%` FP in Experiment 002).
-- **Footprint:** single-digit MB RAM for thousands of nodes (measured: `3.91 MB` peak `tracemalloc` at 2,000 nodes).
+- **LLM efficiency:** reduce `prompt_tokens_per_correct_answer` vs. raw recency dump without spiking abstention false positives (measured: `219.3` vs `2505.9 tok/ok` with `cache_prompt=false`, `0.0%` FP, `100.0%` exact-cue accuracy in Experiment 002 Run 2).
+- **Footprint:** single-digit MB RAM for thousands of nodes (measured: `3.69 MB` peak `tracemalloc` at 2,000 nodes).
 
 ### Constraints
 - Python 3.11+ standard library only (`hashlib`, `json`, `math`, `dataclasses`, `pathlib`, `sqlite3`, `urllib.request`). Zero external runtime packages.
@@ -101,11 +101,11 @@ Structured using the 5-part System Design framework (Requirements, High-Level De
 
 ## 4. Scale and Reliability
 
-### Measured load profile (Experiments 003–005)
-- **At 2,000 nodes / 1,999 edges:** `recall()` = `21.21 ms`, `verify_chain()` = `133.08 ms`, peak `tracemalloc` = `3,908.8 KB`, `max_r = 6.44` (vs. `129.25` under linear expansion at only 100 battles).
-- **At 1,201 nodes compacted (`cold_radius=3.5`):** `51.1%` nodes evicted (`614`), `39.9%` live graph RAM saved, `76.0%` top-5 recall overlap retained, `100%` lossless replay in `21.73 ms`.
+### Measured load profile (Experiments 003–005, Run 2)
+- **At 2,000 nodes / 1,999 edges:** `recall()` = `4.82 ms` (using cached unit vectors `(ux, uy, uz)` + `exp(-ang/0.04)` early-exit; Run 1 baseline was `21.21 ms`), `verify_chain()` = `130.20 ms`, peak `tracemalloc` = `3,690.8 KB`, `max_r = 6.44` (vs. `129.25` under linear expansion at only 100 battles).
+- **At 1,201 nodes compacted (`cold_radius=3.5`):** `51.1%` nodes evicted (`614`), `40.7%` live graph RAM saved, `60.0%` top-5 recall overlap retained (down from `76.0%` with the sharper kernel), `100%` lossless replay in `23.27 ms`.
 - **Tamper resilience:** `6/6` (`100%`) injected corruptions caught before state was accepted.
-- **Observed bottleneck:** `recall()` is `O(N)` over live nodes (`3.86 ms` at 401 nodes → `21.21 ms` at 2,000 nodes). Beyond `~5,000–10,000` live nodes, a linear Python scan will exceed the `25 ms` budget.
+- **Observed bottleneck:** `recall()` is `O(N)` over live nodes (`0.91 ms` at 401 nodes → `4.82 ms` at 2,000 nodes). Beyond `~10,000` live nodes, a linear Python scan will approach the `25 ms` budget.
 
 ### Assumptions
 - Single-writer process (no concurrent multi-process file locking yet).
@@ -118,16 +118,17 @@ Structured using the 5-part System Design framework (Requirements, High-Level De
 
 | Dimension | `sphere-memory` | SQLite Beta-Binomial | Vector RAG |
 |---|---|---|---|
-| Exact-key lookup | **Weak (`5/10` LLM, `6/10` hit@5)** — heavy `pull` can crowd out new unreinforced cues in same sector | **Strong (`10/10` hit@5)** | Moderate |
+| Exact-key lookup | **Strong (`10/10` Run 2)** with sharp `exp(-ang/0.04)` kernel (was `5/10` with flat kernel) | **Strong (`10/10` hit@5)** | Moderate |
+| Noisy / paraphrased text (Exp 006) | **Pure 2-angle fails (`80–100%` FP)**; **hybrid lexical+sphere wins (`100%` mild & mh_m, `45.7/46.7%` para, `0%` FP, `0.013 ms`)** | **Fails (`0%` exact match)** | Strong (needs embedding model) |
 | Multi-hop linked recall | **Strong (`10/10` LLM & hit@5)** via 1-hop spreading activation | **Weak (`0/10` without edge table/JOIN)** | Weak (flat cosine) |
 | Reinforced-winner vs. decoy | **Strong (`10/10`)** via `pull` | **Strong (`10/10`)** via posterior | Weak (no outcome weight) |
-| Write / query speed (CPU) | `4.22 ms` / `0.181 ms` | **`0.70 ms` / `0.011 ms`** (~16x faster query) | Medium + embedding cost |
+| Write / query speed (CPU) | `4.25 ms` / `0.028 ms` (Run 2; `0.013 ms` hybrid token+sphere) | **`0.68 ms` / `0.011 ms`** | Medium + embedding cost |
 | Forensic tamper-evidence | **Built-in (`6/6` SHA-256 chain)** | Requires separate audit table | None built-in |
 | Dependencies | Zero (stdlib) | Zero (stdlib) | Embedding model + index |
 
 ### Architectural recommendation (what to adopt vs. skip)
-- **Do NOT replace SQLite** with `sphere-memory` as Aconitum's sole store: pure geometric recall dropped direct recent exact-cue accuracy from `10/10` to `5/10` because heavily reinforced older nodes in the same sector crowded out fresh `top_k=5` slots.
-- **Adopt the hybrid (`PARTIAL` verdict):** keep SQLite for exact lookups and deterministic safety gates, and borrow the three winning mechanisms proven here:
+- **Final Verdict: `CLOSED — GO FOR HYBRID` (do not replace SQLite with raw 2-angle text encoding):** while the tuned `exp(-ang/0.04)` kernel fixed exact-key recall (`10/10`, `100%` LLM accuracy in Run 2), Experiment 006 proved that projecting raw messy text into only 2 angles (`exact_hash_sphere`, `simhash_2d_sphere`) fails with `80–100%` false positives.
+- **Adopt the hybrid:** keep SQLite for exact lookups and deterministic safety gates, seed activation with **sector + token/MinHash overlap** (e.g. Aconitum's `brain/near_dup.py` + normalized tags), and borrow the three winning mechanisms proven here:
   1. **Outcome-weighted `pull` / recency decay** (fixes reinforced-winner ranking).
   2. **Explicit transition/parent-child edges with 1-hop spreading activation** (lifts multi-hop recall from `0/10` to `10/10`).
   3. **Append-only SHA-256 hash-chained log** (or Aconitum's existing `audit-verify`) for tamper-evident battle history.

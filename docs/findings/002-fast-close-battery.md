@@ -1,6 +1,6 @@
 # Finding 002 — 4-Experiment Fast-Close Battery (`002`–`005`)
 
-**Date:** 2026-12-18  
+**Date:** 2026-12-18 *(historical Run 1 record — superseded by Run 2 in [003-tuned-kernel-and-fair-kv.md](003-tuned-kernel-and-fair-kv.md) and closed in [004-noisy-text-last-gate.md](004-noisy-text-last-gate.md))*  
 **Verdict:** **`PARTIAL`** — keep SQLite for exact lookups; borrow 1-hop spreading activation, outcome `pull`, and hash-chained delta logging as a hybrid layer. Do **not** replace SQLite with pure geometric recall.
 
 ---

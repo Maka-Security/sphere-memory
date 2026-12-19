@@ -20,11 +20,12 @@ Master record of tests, benchmarks, and experimental findings for Pillar 1 (*Geo
 
 ---
 
-## T001 / T002 — Core unit tests (2026-12-18)
+## T001–T003 — Core unit tests (2026-12-18)
 
 - **Environment:** Python 3.13.5, stdlib-only (`pytest`).
 - **T001:** `4 passed in 0.18s` (genesis, `linear` vs `log` + `reinforce`, cue dedup + caps, `save_log`/`load_log` tamper detection).
-- **T002:** added `test_compact_evicts_cold_leaves_and_rehydrates_from_log` (verified below during closeout).
+- **T002:** `5 passed in 0.03s` (added `test_compact_evicts_cold_leaves_and_rehydrates_from_log`).
+- **T003:** `6 passed in 0.02s` (added `test_sharp_kernel_exact_cue_beats_reinforced_neighbor`).
 
 ---
 
@@ -53,4 +54,4 @@ D_sphere_memory    |  87.5 |  5/10 | 10/10 | 10/10 | 10/10 |   0.0 |  218.9 |   
 chain_verify_end=True (ok (207 entries))
 ```
 
-*(Full outputs for `003`–`005` and trade-off analysis: [docs/findings/002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) and [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).)*
+*(Full outputs for `003`–`005` Run 1: [docs/findings/002-fast-close-battery.md](docs/findings/002-fast-close-battery.md); Run 2 tuned kernel + fair KV: [docs/findings/003-tuned-kernel-and-fair-kv.md](docs/findings/003-tuned-kernel-and-fair-kv.md); Experiment 006 noisy/paraphrased last gate: [docs/findings/004-noisy-text-last-gate.md](docs/findings/004-noisy-text-last-gate.md); full architecture: [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).)*

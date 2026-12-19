@@ -24,7 +24,9 @@ PYTHONPATH=src python3 experiments/001_expansion_vs_fracture.py
 
 - `src/sphere_memory/` — stdlib-only core engine (`SphereMemory`, `Node`, `Edge`, hash-chained JSONL log).
 - `experiments/` — reproducible, resource-capped benchmarks on synthetic data.
-- `docs/RESEARCH_PILLARS.md` — ongoing research pillar definition, hypotheses, and exit criteria.
+- `docs/RESEARCH_PILLARS.md` — ongoing research pillar definition, hypotheses, and exit criteria (`CLOSED — GO FOR HYBRID`).
+- `docs/SYSTEM_DESIGN.md` — 5-part system design and trade-off analysis grounded in Experiments `001`–`006`.
+- `FINDINGS.md` — master index of tests (`T001`–`T003`) and all experiment outcomes (`000`–`006`).
 - `docs/LITERATURE.md` — foundational papers and verified outcomes.
 - `docs/findings/` — baseline theory and measured benchmark results.
 - `tests/` — unit tests covering genesis, chain integrity, tamper detection, caps, and persistence.

@@ -2,8 +2,8 @@
 
 ## Pillar 1: Geometric & Chain-Backed Cognitive Memory
 
-**Status:** Active (Exploratory — isolated from Aconitum production code)  
-**Started:** 2026-12-18
+**Status:** **`CLOSED — GO FOR HYBRID`** (isolated from Aconitum production code; ready for an ADR if/when integrated)  
+**Started:** 2026-12-18 | **Closed:** 2026-12-18 (Experiments `001`–`006`; see [../FINDINGS.md](../FINDINGS.md))
 
 ### Core thesis
 
