@@ -110,3 +110,16 @@ def test_compact_evicts_cold_leaves_and_rehydrates_from_log(tmp_path: Path) -> N
     assert cold.id in restored.nodes
     assert len(restored.nodes) == 4
 
+
+def test_sharp_kernel_exact_cue_beats_reinforced_neighbor() -> None:
+    mem = SphereMemory(radius_mode="log", radial_step=0.25)
+    hub = mem.spawn(theta_urad=rad_to_urad(1.0), phi_urad=rad_to_urad(1.5), payload="old-hub")
+    mem.reinforce(hub.id, 5.0)
+    mem.split(hub.id, cue="child-a", dtheta_urad=5000, dphi_urad=5000)
+    mem.tick(50)
+    # New unrelated cue ~0.25 rad away in the same sector
+    fresh = mem.spawn(theta_urad=rad_to_urad(1.25), phi_urad=rad_to_urad(1.5), payload="fresh-cue")
+    top = mem.recall(fresh.theta_urad, fresh.phi_urad, top_k=1)
+    assert top and top[0][0] == fresh.id
+
+

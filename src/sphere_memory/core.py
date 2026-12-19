@@ -77,6 +77,12 @@ def _clamp_angles(theta_urad: int, phi_urad: int) -> tuple[int, int]:
     return theta, phi
 
 
+def _unit_vec(theta_urad: int, phi_urad: int) -> tuple[float, float, float]:
+    t, p = urad_to_rad(theta_urad), urad_to_rad(phi_urad)
+    sp = math.sin(p)
+    return (sp * math.cos(t), math.cos(p), sp * math.sin(t))
+
+
 @dataclass(slots=True)
 class Node:
     id: str
@@ -90,6 +96,9 @@ class Node:
     payload_hash: str
     prev_hash: str
     entry_hash: str
+    ux: float = 0.0
+    uy: float = 1.0
+    uz: float = 0.0
 
 
 @dataclass(slots=True)
@@ -196,18 +205,24 @@ class SphereMemory:
         elif op in ("SPAWN", "SPLIT"):
             nid = body["id"]
             parent = body["parent"]
+            th_u = int(body["theta_urad"])
+            ph_u = int(body["phi_urad"])
+            ux, uy, uz = _unit_vec(th_u, ph_u)
             node = Node(
                 id=nid,
                 parent=parent,
                 depth=int(body["depth"]),
                 t0=tick,
-                theta_urad=int(body["theta_urad"]),
-                phi_urad=int(body["phi_urad"]),
+                theta_urad=th_u,
+                phi_urad=ph_u,
                 pull=0.0,
                 kind=body["kind"],
                 payload_hash=body["payload_hash"],
                 prev_hash=entry["prev_hash"],
                 entry_hash=entry["entry_hash"],
+                ux=ux,
+                uy=uy,
+                uz=uz,
             )
             self.nodes[nid] = node
             self.adj.setdefault(nid, [])
@@ -433,30 +448,50 @@ class SphereMemory:
         working_radius: float | None = None,
         metric: MetricMode = "angular",
         decay: float = 0.6,
+        sigma: float = 0.04,
+        spread_threshold: float = 0.05,
     ) -> list[tuple[str, float]]:
-        """Score nodes by proximity to cue (at r=0) + 1-hop spreading activation."""
+        """Score nodes by proximity to cue (at r=0) + 1-hop spreading activation.
+
+        In ``angular`` mode, uses a sharp exponential kernel ``exp(-ang / sigma)``
+        over cached unit vectors and only spreads activation from nodes above
+        ``spread_threshold`` so distant sector neighbors do not drown out exact hits.
+        """
         activation: dict[str, float] = {}
         ct, cp = _clamp_angles(cue_theta_urad, cue_phi_urad)
-        for nid, node in self.nodes.items():
-            if nid == "G0":
-                continue
-            r = self.radius(nid)
-            if working_radius is not None and r > working_radius:
-                continue
-            if metric == "angular":
-                ang = angular_distance_rad(ct, cp, node.theta_urad, node.phi_urad)
-                score = (1.0 / (1.0 + ang)) * (1.0 / (1.0 + 0.15 * r))
-            else:
-                # Distance from cue point placed at origin r=0 (equivalently r)
-                x, y, z = self.cartesian(nid)
-                d = math.sqrt(x * x + y * y + z * z)
-                score = 1.0 / (1.0 + d)
-            activation[nid] = score
+        if metric == "angular":
+            cux, cuy, cuz = _unit_vec(ct, cp)
+            inv_sigma = 1.0 / max(1e-6, sigma)
+            min_dot = math.cos(min(math.pi, 10.0 * sigma))
+            t_now = self.t_now
+            r_step = self.radial_step
+            is_log = self.radius_mode == "log"
+            for nid, node in self.nodes.items():
+                if nid == "G0":
+                    continue
+                dot = cux * node.ux + cuy * node.uy + cuz * node.uz
+                if dot < min_dot:
+                    continue
+                age = (t_now - node.t0) * r_step if t_now > node.t0 else 0.0
+                base = math.log1p(age) if is_log else age
+                r = base - node.pull if base > node.pull else 0.0
+                if working_radius is not None and r > working_radius:
+                    continue
+                ang = 0.0 if dot >= 1.0 else math.acos(dot)
+                activation[nid] = math.exp(-ang * inv_sigma) / (1.0 + 0.15 * r)
+        else:
+            for nid, node in self.nodes.items():
+                if nid == "G0":
+                    continue
+                r = self.radius(nid)
+                if working_radius is not None and r > working_radius:
+                    continue
+                activation[nid] = 1.0 / (1.0 + r)
 
-        # 1-hop spreading activation along links (chain + assoc)
+        # 1-hop spreading activation along links (chain + assoc) from active seeds
         spread = dict(activation)
         for nid, energy in activation.items():
-            if energy <= 0.0:
+            if energy < spread_threshold:
                 continue
             for nbr, _kind, weight in self.adj.get(nid, ()):
                 if nbr == "G0":

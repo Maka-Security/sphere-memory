@@ -49,6 +49,7 @@ def chat(user_msg: str) -> tuple[str, int, int, float]:
         "temperature": 0.0,
         "max_tokens": 32,
         "stream": False,
+        "cache_prompt": False,
         "response_format": SCHEMA,
     }).encode("utf-8")
     req = urllib.request.Request(URL, data=body, headers={"Content-Type": "application/json"}, method="POST")

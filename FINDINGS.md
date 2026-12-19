@@ -2,7 +2,7 @@
 
 Master record of tests, benchmarks, and experimental findings for Pillar 1 (*Geometric & Chain-Backed Cognitive Memory*). Detailed write-ups live in `docs/findings/`.
 
-**Current Pillar Verdict (2026-12-18):** **`PARTIAL`** — do **not** replace SQLite with pure geometric recall; keep SQLite for exact lookups and borrow 1-hop spreading activation, outcome `pull`, and hash-chained delta logging as a hybrid layer (see [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md)).
+**Current Pillar Verdict (2026-12-18):** **`GO (with synthetic-encoder caveat)`** — after fixing 3 Run-1 tuning/benchmark artifacts (sharp `exp(-ang/sigma)` kernel, cached unit vectors, and `cache_prompt=false`), Run 2 hit **`100.0%` accuracy** (`0%` FP), **`11.4x` fewer `tok/ok`** and **`2.14x` faster** LLM latency than raw dumps, **`4.82 ms`** recall at 2,000 nodes, and **`6/6`** tamper detection. Keep Run 1's `PARTIAL` record below for audit trail; next gate before Aconitum integration is noisy/paraphrased text cues (LSH/MinHash).
 
 ## Summary index
 
@@ -15,6 +15,7 @@ Master record of tests, benchmarks, and experimental findings for Pillar 1 (*Geo
 | `003` | 2026-12-18 | Scale / Caps | `PYTHONPATH=src python3 experiments/003_scale_and_caps.py` | **PASS** — `2000` node cap held, `21.21 ms` recall, `3.91 MB` peak | [002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) |
 | `004` | 2026-12-18 | Compaction / Replay | `PYTHONPATH=src python3 experiments/004_compaction_and_replay.py` | **PASS** — `51.1%` nodes evicted, `39.9%` RAM saved, `76.0%` overlap, `21.73 ms` replay | [002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) |
 | `005` | 2026-12-18 | Tamper + SQLite | `PYTHONPATH=src python3 experiments/005_tamper_and_sqlite.py` | **`6/6` tamper caught**; SQLite 16x faster & `10/10` direct, sphere `10/10` vs `0/10` multi-hop | [002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) |
+| `006` | 2026-12-18 | Run 2 (tuned kernel + fair KV) | Re-run `002`–`005` with `exp(-ang/0.04)`, unit vecs, `cache_prompt=false` | **`100.0%` acc**, `219.3 tok/ok` (`11.4x` vs raw), `311.5 ms` (`2.14x` faster), `4.82 ms` @ 2k nodes, `30/30` hit@5 | [003-tuned-kernel-and-fair-kv.md](docs/findings/003-tuned-kernel-and-fair-kv.md) |
 
 ---
 

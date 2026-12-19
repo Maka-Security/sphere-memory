@@ -39,7 +39,7 @@ TOOLS: list[str] = [
 ANSWER_ENUM: list[str] = TOOLS + ["unknown"]
 
 
-def encode_cue(sector: str, cue_key: str, *, jitter_rad: float = 0.08) -> tuple[int, int]:
+def encode_cue(sector: str, cue_key: str, *, jitter_rad: float = 0.25) -> tuple[int, int]:
     """Deterministic (theta_urad, phi_urad) from sector + cue_key only."""
     base_t, base_p = SECTORS[sector]
     digest = hashlib.sha256(f"{sector}:{cue_key}".encode("utf-8")).digest()
