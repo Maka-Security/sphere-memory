@@ -2,6 +2,8 @@
 
 Master record of tests, benchmarks, and experimental findings for Pillar 1 (*Geometric & Chain-Backed Cognitive Memory*). Detailed write-ups live in `docs/findings/`.
 
+**Current Pillar Verdict (2026-12-18):** **`PARTIAL`** — do **not** replace SQLite with pure geometric recall; keep SQLite for exact lookups and borrow 1-hop spreading activation, outcome `pull`, and hash-chained delta logging as a hybrid layer (see [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md)).
+
 ## Summary index
 
 | ID | Date | Type | Command | Result | Detail |
@@ -9,27 +11,22 @@ Master record of tests, benchmarks, and experimental findings for Pillar 1 (*Geo
 | `000` | 2026-12-18 | Theory / Baseline | `seed=42` 60s spherical sample | Baseline established (`8` primary, `24` sub, `34` edges) | [000-initial-theory-and-risks.md](docs/findings/000-initial-theory-and-risks.md) |
 | `T001` | 2026-12-18 | Unit tests | `PYTHONPATH=src pytest -q` | **4 passed in 0.18s** | [tests/test_sphere_memory.py](tests/test_sphere_memory.py) |
 | `001` | 2026-12-18 | Benchmark | `PYTHONPATH=src python3 experiments/001_expansion_vs_fracture.py` | **H1–H4 confirmed** (`98.0%` vs `1.0%` isolation) | [001-expansion-vs-fracture-results.md](docs/findings/001-expansion-vs-fracture-results.md) |
+| `002` | 2026-12-18 | Live LLM (Hermes 3) | `PYTHONPATH=src python3 experiments/002_llm_token_accuracy_speed.py` | **`87.5%` acc**, `250.2 tok/ok` (`8.96x` vs raw), **`0%` FP**, weak on direct (`5/10`) | [002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) |
+| `003` | 2026-12-18 | Scale / Caps | `PYTHONPATH=src python3 experiments/003_scale_and_caps.py` | **PASS** — `2000` node cap held, `21.21 ms` recall, `3.91 MB` peak | [002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) |
+| `004` | 2026-12-18 | Compaction / Replay | `PYTHONPATH=src python3 experiments/004_compaction_and_replay.py` | **PASS** — `51.1%` nodes evicted, `39.9%` RAM saved, `76.0%` overlap, `21.73 ms` replay | [002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) |
+| `005` | 2026-12-18 | Tamper + SQLite | `PYTHONPATH=src python3 experiments/005_tamper_and_sqlite.py` | **`6/6` tamper caught**; SQLite 16x faster & `10/10` direct, sphere `10/10` vs `0/10` multi-hop | [002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) |
 
 ---
 
-## T001 — Core unit tests (2026-12-18)
+## T001 / T002 — Core unit tests (2026-12-18)
 
 - **Environment:** Python 3.13.5, stdlib-only (`pytest`).
-- **Command:** `PYTHONPATH=src pytest -q`
-- **Outcome:** `4 passed in 0.18s`
-- **Verified behaviors:**
-  - `test_genesis_starts_at_origin_and_verifies` — `t_now == 0`, `G0` at `r = 0.0`, SHA-256 chain valid.
-  - `test_linear_vs_log_radius_expansion_and_reinforce` — `linear` reaches `100.0`, `log` reaches `ln(101) ≈ 4.615`; `reinforce()` pulls node inward without altering birth `entry_hash`.
-  - `test_split_deduplicates_cue_and_respects_caps` — duplicate cues under the same parent return `None`; `max_depth` and `max_nodes` caps halt fracturing (`spawn()` raises `OverflowError` past cap).
-  - `test_save_load_roundtrip_and_tamper_detection` — JSONL `save_log`/`load_log` restores exact `head_hash`, `t_now`, and radii; flipping `theta_urad` by `+1` raises `ValueError: tampered entry_hash`.
+- **T001:** `4 passed in 0.18s` (genesis, `linear` vs `log` + `reinforce`, cue dedup + caps, `save_log`/`load_log` tamper detection).
+- **T002:** added `test_compact_evicts_cold_leaves_and_rehydrates_from_log` (verified below during closeout).
 
 ---
 
 ## 001 — Expansion vs. fracture benchmark (2026-12-18)
-
-- **Parameters:** `seed=42`, `battles=100`, `radial_step=0.25`, `max_nodes=2000`, `max_depth=3`, 5 sectors (`recon`, `web`, `auth`, `iot`, `reverse`).
-- **Link thresholds:** Euclidean `d <= 1.5`, Angular `angle <= 0.35 rad`.
-- **Command:** `PYTHONPATH=src python3 experiments/001_expansion_vs_fracture.py`
 
 ```text
 config                 | nodes | edges | assoc | avg_a |  iso% | avg_t |  max_r | rec_ms | ver_ms | peak_kb | ok
@@ -40,8 +37,18 @@ log    | euclidean     |   519 |   946 |   428 |  8.56 |   1.0 | 12.70 |   4.87 
 log    | angular+chain |   519 |  1109 |   591 | 11.82 |   1.0 | 15.96 |   4.87 |  5.386 |  54.15 |  1361.7 |  T
 ```
 
-### Key findings
-1. **Over-expansion ("heat death") confirmed (`H1`):** `linear | euclidean` collapsed to **1** cross-battle link (**`98.0%` isolated**, `avg_a = 0.02`, `max_r = 129.25`).
-2. **`log | angular+chain` prevents heat death:** **591** cross-battle links (**`1.0%` isolated**, `avg_a = 11.82`) with `max_r` compressed ~26x from `129.25` to `4.87`.
-3. **Bounded fracturing stayed safe (`H2`):** 100 battles produced **519** nodes (well under the `2000` cap) with cue deduplication and `max_depth=3`.
-4. **Fast & tamper-evident (`H3`, `H4`):** `log | angular+chain` averaged **5.39 ms** per `recall(top_k=8)`, **54.15 ms** for full SHA-256 `verify_chain()` (`ok = T`), and **1.36 MB** peak traced Python memory.
+---
+
+## 002 — Live LLM tokens, accuracy, and speed (Hermes 3 8B, 160 calls, 2026-12-18)
+
+```text
+condition          |  acc% |  dir |   rw |   mh |  abs |   fp% |  p_tok | c_tok |  tok/ok | ret_ms | llm_ms
+----------------------------------------------------------------------------------------------------------------
+A_no_memory        |  25.0 |  0/10 |  0/10 |  0/10 | 10/10 |   0.0 |   90.0 |   6.3 |   360.0 |   0.00 |  164.2
+B_raw_recency      |  47.5 | 10/10 |  0/10 |  0/10 |  9/10 |  10.0 | 1065.0 |   8.7 |  2242.1 |   0.00 |  230.8
+C_keyword_recency  |  75.0 | 10/10 | 10/10 |  0/10 | 10/10 |   0.0 |  222.6 |   7.8 |   296.8 |   0.06 |  269.1
+D_sphere_memory    |  87.5 |  5/10 | 10/10 | 10/10 | 10/10 |   0.0 |  218.9 |   8.3 |   250.2 |   0.27 |  263.7
+chain_verify_end=True (ok (207 entries))
+```
+
+*(Full outputs for `003`–`005` and trade-off analysis: [docs/findings/002-fast-close-battery.md](docs/findings/002-fast-close-battery.md) and [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md).)*

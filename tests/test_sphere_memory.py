@@ -86,3 +86,27 @@ def test_save_load_roundtrip_and_tamper_detection(tmp_path: Path) -> None:
     bad_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="tampered"):
         SphereMemory.load_log(bad_path)
+
+
+def test_compact_evicts_cold_leaves_and_rehydrates_from_log(tmp_path: Path) -> None:
+    mem = SphereMemory(radius_mode="log", radial_step=1.0)
+    p = mem.spawn(theta_urad=1000, phi_urad=1000, payload="parent")
+    cold = mem.split(p.id, cue="cold-leaf", dtheta_urad=10, dphi_urad=10)
+    hot = mem.split(p.id, cue="hot-leaf", dtheta_urad=20, dphi_urad=10)
+    assert cold is not None and hot is not None
+    mem.reinforce(hot.id, 3.0)
+    mem.tick(50)  # ln(51) ~ 3.93
+
+    stats = mem.compact(cold_radius=2.5, max_pull=0.0)
+    assert stats["evicted_nodes"] == 1
+    assert cold.id not in mem.nodes
+    assert hot.id in mem.nodes
+    assert p.id in mem.nodes
+    assert mem.verify_chain()[0]
+
+    log_path = tmp_path / "full.jsonl"
+    mem.save_log(log_path)
+    restored = SphereMemory.load_log(log_path)
+    assert cold.id in restored.nodes
+    assert len(restored.nodes) == 4
+

@@ -465,3 +465,43 @@ class SphereMemory:
 
         ranked = sorted(spread.items(), key=lambda kv: (-kv[1], kv[0]))
         return ranked[: max(1, top_k)]
+
+    def compact(self, cold_radius: float, *, max_pull: float = 0.0) -> dict[str, int]:
+        """Evict unreinforced outer-rim leaf sub-particles from live RAM.
+
+        The append-only ``log`` is never modified, so ``save_log`` + ``load_log``
+        still re-hydrates the full sphere and passes ``verify_chain()``.
+        """
+        has_children = {n.parent for n in self.nodes.values() if n.parent is not None}
+        evict = [
+            nid for nid, node in self.nodes.items()
+            if nid != "G0"
+            and node.depth >= 2
+            and nid not in has_children
+            and node.pull <= max_pull
+            and self.radius(nid) > cold_radius
+        ]
+        evict_set = set(evict)
+        if not evict_set:
+            return {"evicted_nodes": 0, "evicted_edges": 0, "live_nodes": len(self.nodes)}
+
+        for nid in evict_set:
+            del self.nodes[nid]
+            self.adj.pop(nid, None)
+            self._parent_cues.pop(nid, None)
+
+        evicted_edges = 0
+        for key in list(self.edges):
+            src, dst, _kind = key
+            if src in evict_set or dst in evict_set:
+                del self.edges[key]
+                evicted_edges += 1
+
+        for nid, nbrs in self.adj.items():
+            self.adj[nid] = [(d, k, w) for d, k, w in nbrs if d not in evict_set]
+
+        return {
+            "evicted_nodes": len(evict_set),
+            "evicted_edges": evicted_edges,
+            "live_nodes": len(self.nodes),
+        }
