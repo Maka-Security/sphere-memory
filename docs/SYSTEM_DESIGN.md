@@ -139,3 +139,16 @@ Structured using the 5-part System Design framework (Requirements, High-Level De
 - **For `verify_chain()`:** add periodic signed checkpoints/snapshots so startup only verifies the tail since the last checkpoint instead of re-hashing every historical entry.
 - **For multi-process access:** add `fcntl.flock` / atomic rename writes or a dedicated single-writer daemon.
 - **For LLM speed:** keep a **stable static prefix** ahead of dynamic recalled lines so `llama.cpp` preserves KV prefix caching while still benefiting from the ~79% prompt-token reduction.
+
+---
+
+## Addendum — MITRE ATT&CK as the Deterministic Coordinate Encoder (2026-12-18)
+
+Instead of introducing a dense neural embedding model to close Experiment 006's `~46%` heavy-paraphrase ceiling, Aconitum can reuse its existing offline, stdlib-only `investigation/mitre.py` taxonomy (CWE→CAPEC→ATT&CK, Prowler, and NVD crosswalks) as the deterministic encoder:
+
+- **`theta_urad` (longitude):** MITRE ATT&CK **Tactic** (fixed kill-chain tactics).
+- **`phi_urad` (latitude):** **Technique ID** (`T1595`, `T1190`, `T1110`), with **Sub-techniques** (`T1110.001`) and concrete tool steps as bounded `split()` children.
+- **`r` (radius):** `max(0, ln(1 + age) - pull)`.
+- **Fallback for unmapped recon:** small `(tool, port, service) -> Txxxx` crosswalk (or strict ATT&CK enum pick by the LLM), falling back to `hybrid_tok_sphere` / MinHash when no technique applies yet.
+
+This preserves zero external dependencies, avoids VRAM competition with local 8B LLMs, enforces technique-only OPSEC (zero customer IPs/domains), and collapses zero-overlap paraphrases to the same exact technique ID. Formally proposed for Aconitum in `redworkflow/docs/adrs/ADR-022-mitre-hybrid-sphere-memory.md`.
