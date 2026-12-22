@@ -17,7 +17,7 @@ The **`public`** branch is the line intended for open publication under the **Ma
 
 ## Publishing checklist
 
-- [x] `LICENSE`, `SECURITY.md`, and this file on `public`.
+- [x] `LICENSE`, `NOTICE`, `SECURITY.md`, `docs/WHITEPAPER.md`, and this file on `public`.
 - [ ] `FINDINGS.md` includes failures and regressions on each release.
 - [ ] No secrets or private paths in git history (use a fresh mirror if unsure).
 - [ ] MITRE ATT&CK® attributed in README where technique IDs appear.
